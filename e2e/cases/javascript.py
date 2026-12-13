@@ -91,6 +91,25 @@ CASES: Final[tuple[Case, ...]] = (
         resolves_to=f"{J}/src/lazy.js",
     ),
     Case(
+        id="javascript/a_jsx_file_imports_like_a_js_file",
+        source=f"{J}/src/widget.jsx",
+        import_path="./helper",
+        why="A `.jsx` file is JavaScript with JSX in it. It was counted by "
+        "`loc` and absent from the graph, because the scanner's name for it "
+        "matched nothing the parser accepted, so every import written in a "
+        "React file was missing while the totals still looked plausible.",
+        resolves_to=f"{J}/src/helper.js",
+    ),
+    Case(
+        id="javascript/a_cjs_file_requires_like_a_js_file",
+        source=f"{J}/src/legacy.cjs",
+        import_path="./helper",
+        why="`.cjs` is CommonJS by extension. The resolver already probed for "
+        "it as a target while the scanner never produced it as a source, so "
+        "its own `require` calls were not in the graph at all.",
+        resolves_to=f"{J}/src/helper.js",
+    ),
+    Case(
         id="javascript/a_package_root_resolves_through_package_json",
         source=f"{J}/src/index.js",
         import_path="..",
@@ -115,6 +134,12 @@ FILE_CASES: Final[tuple[FileCase, ...]] = (
         path=f"{J}/src/broken.js",
         why="An unbalanced parenthesis tree still has a root, and the file has "
         "to appear with its neighbours still resolving.",
+    ),
+    FileCase(
+        id="javascript/a_jsx_file_is_a_node",
+        path=f"{J}/src/widget.jsx",
+        why="The node half of the JSX case above: an edge from a file the "
+        "graph has no node for is a coupling `impact` cannot report.",
     ),
     FileCase(
         id="javascript/a_directory_index_is_a_node",

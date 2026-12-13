@@ -11,7 +11,8 @@ use anyhow::{Context, Result};
 use rayon::prelude::*;
 use tree_sitter::Node;
 
-use sephera_compression::{SupportedLanguage, with_parser};
+use sephera_compression::with_parser_for_grammar;
+use sephera_core::language_identity::ExtensionIdentity;
 use sephera_ignore::IgnoreMatcher;
 use sephera_scan::project_files::{ProjectFile, collect_project_files};
 
@@ -170,16 +171,19 @@ impl SymbolAnalyzer {
 /// alone, and the difference bought a second parse of the same bytes.
 fn parse_declarations(
     source: &[u8],
-    language: SupportedLanguage,
+    identity: &ExtensionIdentity,
     relative_path: &str,
     with_entries: bool,
 ) -> Option<FileDeclarations> {
-    let rules = symbol_rules(language);
+    let rules = symbol_rules(identity.language);
 
     // Borrowed from this thread's cache rather than built per file: this runs
     // inside a `par_iter` over every file in the tree, so a repository of 630
-    // files was setting the language up 630 times. See `with_parser`.
-    with_parser(language, source.len(), |parser| {
+    // files was setting the language up 630 times. The grammar is the
+    // identity row's: a `.tsx` file parsed as plain TypeScript has
+    // error nodes where its JSX stands, and declarations inside them
+    // are whatever the recovery kept.
+    with_parser_for_grammar(identity.grammar, source.len(), |parser| {
         let tree = parser.parse(source, None).ok_or_else(|| {
             anyhow::anyhow!("Tree-sitter returned no parse tree")
         })?;
@@ -290,12 +294,10 @@ fn count_project_file(
     file: &ProjectFile,
     level: DetailLevel,
 ) -> Result<FileOutcome> {
-    let Some((_, language)) = file.language_match else {
-        return Ok(FileOutcome::NoDeclarations);
-    };
-    let Some(ts_language) =
-        SupportedLanguage::from_language_name(language.name)
-    else {
+    // Identity by extension, from the one table. Deriving it from
+    // the scanner's display name is how "React TypeScript" files
+    // were invisible here while `loc` counted them.
+    let Some(identity) = file.identity else {
         return Ok(FileOutcome::NoDeclarations);
     };
 
@@ -312,7 +314,7 @@ fn count_project_file(
 
     let Some(found) = parse_declarations(
         &source,
-        ts_language,
+        identity,
         &file.normalized_relative_path,
         level.includes_entries(),
     ) else {
@@ -320,7 +322,7 @@ fn count_project_file(
     };
 
     Ok(FileOutcome::Counted(FileSymbols {
-        language: language.name,
+        language: identity.display_name,
         counts: found.counts,
         entries: found.entries,
     }))

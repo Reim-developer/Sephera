@@ -2,6 +2,7 @@ use std::{collections::BTreeSet, ffi::OsStr, path::Path};
 
 use anyhow::Result;
 
+use sephera_core::language_identity::ExtensionIdentity;
 use sephera_core::line_slices::LineSlices;
 use sephera_scan::project_files::ProjectFile;
 
@@ -19,6 +20,10 @@ pub(super) struct ContextCandidate {
     pub absolute_path: std::path::PathBuf,
     pub normalized_relative_path: String,
     pub language: Option<&'static str>,
+    /// The identity row for the file, when its language is analysed.
+    /// Compression reads the grammar from here; deriving it from the
+    /// display name above is how React files skipped compression.
+    pub identity: Option<&'static ExtensionIdentity>,
     pub selection_class: SelectionClass,
     pub size_bytes: u64,
 }
@@ -56,6 +61,7 @@ pub(super) fn collect_context_candidates(
             language: project_file
                 .language_match
                 .map(|(_, language)| language.name),
+            identity: project_file.identity,
             selection_class: classify_selection(
                 project_file,
                 focuses,

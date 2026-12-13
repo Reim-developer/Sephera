@@ -447,3 +447,70 @@ fn totals_agree_with_the_sum_of_languages() {
         "report total must equal the sum across languages"
     );
 }
+
+#[test]
+fn react_and_module_system_files_are_counted() {
+    // The measured defect: a `.tsx` file beside a `.ts` file was
+    // invisible here -- files_scanned was 1 and only the `.ts`
+    // declarations counted -- because identity was derived from the
+    // scanner's display name, "React TypeScript", which the parser
+    // table did not accept. `.jsx`, `.cjs`, `.mts`, `.cts`, `.hxx`
+    // and `.pyi` were unscanned outright.
+    let dir = tempdir().unwrap();
+    write(
+        dir.path(),
+        "src/util.ts",
+        "export function util() { return 1; }\n",
+    );
+    write(
+        dir.path(),
+        "src/App.tsx",
+        "export function App() { return <div>{1}</div>; }\n",
+    );
+    write(
+        dir.path(),
+        "src/Widget.jsx",
+        "export function Widget() { return <span>{1}</span>; }\n",
+    );
+    write(
+        dir.path(),
+        "src/legacy.cjs",
+        "function legacy() { return 1; }\nmodule.exports = legacy;\n",
+    );
+    write(
+        dir.path(),
+        "src/esm.mts",
+        "export function esm() { return 1; }\n",
+    );
+    write(
+        dir.path(),
+        "src/cjs.cts",
+        "export function cjs() { return 1; }\n",
+    );
+    write(
+        dir.path(),
+        "include/widget.hxx",
+        "struct Widget { int size; };\n",
+    );
+    write(dir.path(), "pkg/api.pyi", "def api() -> int: ...\n");
+
+    let report = analyze(dir.path());
+
+    assert_eq!(report.files_scanned, 8);
+    assert_eq!(
+        count_of(&report, "React TypeScript", SymbolKind::Functions),
+        1
+    );
+    assert_eq!(
+        count_of(&report, "React JavaScript", SymbolKind::Functions),
+        1
+    );
+    // `.ts`, `.mts` and `.cts` share the TypeScript row.
+    assert_eq!(count_of(&report, "TypeScript", SymbolKind::Functions), 3);
+    assert_eq!(count_of(&report, "JavaScript", SymbolKind::Functions), 1);
+    assert_eq!(count_of(&report, "Python", SymbolKind::Functions), 1);
+    assert!(
+        count_of(&report, "C++ Header File", SymbolKind::Types) >= 1,
+        "the .hxx struct is counted"
+    );
+}

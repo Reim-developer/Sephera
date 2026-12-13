@@ -9,133 +9,40 @@ use std::{cell::RefCell, collections::HashMap};
 
 use tree_sitter::{Language, Parser};
 
+pub use sephera_core::language_identity::Grammar;
 /// A language for which Sephera can perform Tree-sitter parsing.
 ///
-/// Each variant maps directly to a `tree-sitter-*` crate linked at compile
-/// time.  The set intentionally covers the most popular languages to maximise
-/// out-of-the-box usefulness.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
-pub enum SupportedLanguage {
-    /// Rust source files (`.rs`).
-    Rust,
-    /// Python source files (`.py`, `.pyi`).
-    Python,
-    /// TypeScript source files (`.ts`, `.tsx`).
-    TypeScript,
-    /// JavaScript source files (`.js`, `.jsx`, `.mjs`, `.cjs`).
-    JavaScript,
-    /// Go source files (`.go`).
-    Go,
-    /// Java source files (`.java`).
-    Java,
-    /// C++ source files (`.cpp`, `.cxx`, `.cc`, `.hpp`, `.hxx`, `.h`
-    /// when accompanied by C++ indicators).
-    Cpp,
-    /// C source files (`.c`, `.h`).
-    C,
-}
+/// The identity itself lives in `sephera_core::language_identity`,
+/// the one table that maps extensions to languages, display names
+/// and grammars. This crate used to hold its own copy of that mapping
+/// -- a name match and an extension match beside the scanner's table
+/// -- and the copies drifted: the scanner emitted "React JavaScript"
+/// and "React TypeScript", this match accepted "JSX" and "TSX", and
+/// every React file fell out of the graph. What remains here is only
+/// the part that is this crate's business: which tree-sitter grammar
+/// a [`Grammar`] names.
+pub use sephera_core::language_identity::LanguageId as SupportedLanguage;
 
-impl SupportedLanguage {
-    /// Attempts to identify the Tree-sitter language from a Sephera language
-    /// name (the same name used in `LanguageConfig::name`).  Returns [`None`]
-    /// for languages that do not have a Tree-sitter grammar linked into this
-    /// build.
-    ///
-    /// # Examples
-    ///
-    /// ```
-    /// use sephera_compression::SupportedLanguage;
-    ///
-    /// assert_eq!(
-    ///     SupportedLanguage::from_language_name("Rust"),
-    ///     Some(SupportedLanguage::Rust),
-    /// );
-    /// assert_eq!(SupportedLanguage::from_language_name("TOML"), None);
-    /// ```
-    #[must_use]
-    pub fn from_language_name(name: &str) -> Option<Self> {
-        match name {
-            "Rust" => Some(Self::Rust),
-            "Python" => Some(Self::Python),
-            "TypeScript" | "TSX" => Some(Self::TypeScript),
-            "JavaScript" | "JSX" => Some(Self::JavaScript),
-            // `config/languages.yml` names this language `Golang`, while
-            // `SupportedLanguage::Go` is the enum spelling. Accepting both
-            // keeps the scanner's naming and the enum from drifting apart,
-            // which silently dropped every Go file from graph analysis.
-            "Go" | "Golang" => Some(Self::Go),
-            "Java" => Some(Self::Java),
-            "C++" | "C++ Header File" => Some(Self::Cpp),
-            // The registry lists headers as their own language so that
-            // `languages.yml` can give them a comment style, and those names are
-            // what `language_for_path` hands back. Mapping them to the C and
-            // C++ grammars is what makes a header produce edges: a header names
-            // other headers, so without this the graph stopped at the top of
-            // every header tree and described a C project as if its headers
-            // were leaves.
-            "C" | "C Header" | "C Header File" => Some(Self::C),
-            _ => None,
+/// The tree-sitter grammar a [`Grammar`] names.
+///
+/// The one match this crate owns. `Tsx` is its own grammar, not a
+/// spelling of `TypeScript`: the TypeScript grammar rejects JSX and
+/// the TSX grammar rejects angle-bracket type assertions, so a
+/// `.tsx` file parsed as plain TypeScript is a file full of error
+/// nodes whose imports are whatever the recovery happened to keep.
+fn tree_sitter_language(grammar: Grammar) -> Language {
+    match grammar {
+        Grammar::Rust => tree_sitter_rust::LANGUAGE.into(),
+        Grammar::Python => tree_sitter_python::LANGUAGE.into(),
+        Grammar::TypeScript => {
+            tree_sitter_typescript::LANGUAGE_TYPESCRIPT.into()
         }
-    }
-
-    /// The language a file extension names.
-    ///
-    /// A graph edge carries the file it came from but not the language, and the
-    /// extension is what the scanner itself keys on, so this is the same decision
-    /// made in one more place rather than a second rule to keep in step.
-    #[must_use]
-    pub fn from_extension(extension: &str) -> Option<Self> {
-        match extension {
-            "rs" => Some(Self::Rust),
-            "py" | "pyi" => Some(Self::Python),
-            "ts" | "tsx" => Some(Self::TypeScript),
-            "js" | "jsx" | "mjs" | "cjs" => Some(Self::JavaScript),
-            "go" => Some(Self::Go),
-            "java" => Some(Self::Java),
-            "cpp" | "cc" | "cxx" | "hpp" | "hh" => Some(Self::Cpp),
-            "c" | "h" => Some(Self::C),
-            _ => None,
-        }
-    }
-
-    /// Returns the [`tree_sitter::Language`] grammar for this variant.
-    #[must_use]
-    fn tree_sitter_language(self) -> Language {
-        match self {
-            Self::Rust => tree_sitter_rust::LANGUAGE.into(),
-            Self::Python => tree_sitter_python::LANGUAGE.into(),
-            Self::TypeScript => {
-                tree_sitter_typescript::LANGUAGE_TYPESCRIPT.into()
-            }
-            Self::JavaScript => tree_sitter_javascript::LANGUAGE.into(),
-            Self::Go => tree_sitter_go::LANGUAGE.into(),
-            Self::Java => tree_sitter_java::LANGUAGE.into(),
-            Self::Cpp => tree_sitter_cpp::LANGUAGE.into(),
-            Self::C => tree_sitter_c::LANGUAGE.into(),
-        }
-    }
-
-    /// Returns all supported language variants.
-    ///
-    /// # Examples
-    ///
-    /// ```
-    /// use sephera_compression::SupportedLanguage;
-    ///
-    /// assert!(SupportedLanguage::all().len() >= 8);
-    /// ```
-    #[must_use]
-    pub const fn all() -> &'static [Self] {
-        &[
-            Self::Rust,
-            Self::Python,
-            Self::TypeScript,
-            Self::JavaScript,
-            Self::Go,
-            Self::Java,
-            Self::Cpp,
-            Self::C,
-        ]
+        Grammar::Tsx => tree_sitter_typescript::LANGUAGE_TSX.into(),
+        Grammar::JavaScript => tree_sitter_javascript::LANGUAGE.into(),
+        Grammar::Go => tree_sitter_go::LANGUAGE.into(),
+        Grammar::Java => tree_sitter_java::LANGUAGE.into(),
+        Grammar::Cpp => tree_sitter_cpp::LANGUAGE.into(),
+        Grammar::C => tree_sitter_c::LANGUAGE.into(),
     }
 }
 
@@ -156,12 +63,26 @@ impl SupportedLanguage {
 /// assert!(!tree.root_node().has_error());
 /// ```
 pub fn new_parser(language: SupportedLanguage) -> anyhow::Result<Parser> {
+    new_parser_for_grammar(language.grammar())
+}
+
+/// Creates a new [`Parser`] configured for one grammar.
+///
+/// For a caller holding a file rather than a language: the file's
+/// identity row names its grammar, and `.tsx` is the case where the
+/// language's ordinary grammar is the wrong one.
+///
+/// # Errors
+///
+/// Returns an error if Tree-sitter fails to set the language (should
+/// not happen with compiled-in grammars).
+pub fn new_parser_for_grammar(grammar: Grammar) -> anyhow::Result<Parser> {
     let mut parser = Parser::new();
     parser
-        .set_language(&language.tree_sitter_language())
+        .set_language(&tree_sitter_language(grammar))
         .map_err(|error| {
             anyhow::anyhow!(
-                "failed to set Tree-sitter language for {language:?}: {error}",
+                "failed to set Tree-sitter language for {grammar:?}: {error}",
             )
         })?;
     Ok(parser)
@@ -239,7 +160,7 @@ thread_local! {
     /// work already runs on a rayon pool, so the thread *is* the natural owner.
     /// Keyed by language because `set_language` is the expensive part and a
     /// parser is only worth keeping for the language it was set to.
-    static PARSERS: RefCell<HashMap<SupportedLanguage, Parser>> =
+    static PARSERS: RefCell<HashMap<Grammar, Parser>> =
         RefCell::new(HashMap::new());
 }
 
@@ -264,6 +185,29 @@ pub fn with_parser<R>(
     source_bytes: usize,
     use_parser: impl FnOnce(&mut Parser) -> anyhow::Result<R>,
 ) -> anyhow::Result<R> {
+    with_parser_for_grammar(language.grammar(), source_bytes, use_parser)
+}
+
+/// Runs `use_parser` with a [`Parser`] already configured for
+/// `grammar`.
+///
+/// The file-shaped counterpart of [`with_parser`]: a caller holding a
+/// path takes the grammar from the file's identity row, so a `.tsx`
+/// file is parsed by the TSX grammar rather than by the grammar its
+/// language ordinarily uses. The cache is keyed by grammar for the
+/// same reason -- a parser set to TypeScript is not a parser set to
+/// TSX, however close the two languages are.
+///
+/// # Errors
+///
+/// Returns an error if Tree-sitter fails to set the language, or
+/// whatever `use_parser` returns.
+pub fn with_parser_for_grammar<R>(
+    grammar: Grammar,
+    source_bytes: usize,
+    use_parser: impl FnOnce(&mut Parser) -> anyhow::Result<R>,
+) -> anyhow::Result<R> {
+    let language = grammar;
     let setup_failure = std::cell::Cell::new(None);
     let parsed = PARSERS.with(|parsers| {
         let mut parsers = parsers.borrow_mut();
@@ -275,7 +219,7 @@ pub fn with_parser<R>(
             #[cfg(test)]
             built::record_one_built();
 
-            match new_parser(language) {
+            match new_parser_for_grammar(language) {
                 Ok(parser) => parser,
                 Err(problem) => {
                     setup_failure.set(Some(problem));
@@ -470,6 +414,54 @@ mod tests {
         assert_eq!(
             SupportedLanguage::from_language_name("C"),
             Some(SupportedLanguage::C)
+        );
+        // The names the scanner actually emits for React files. This
+        // match used to accept "JSX" and "TSX" instead, which nothing
+        // emits, and every `.jsx` and `.tsx` file fell out of the
+        // graph while `loc` went on counting it.
+        assert_eq!(
+            SupportedLanguage::from_language_name("React JavaScript"),
+            Some(SupportedLanguage::JavaScript)
+        );
+        assert_eq!(
+            SupportedLanguage::from_language_name("React TypeScript"),
+            Some(SupportedLanguage::TypeScript)
+        );
+        assert_eq!(
+            SupportedLanguage::from_language_name("C Header File"),
+            Some(SupportedLanguage::C)
+        );
+        assert_eq!(
+            SupportedLanguage::from_language_name("C++ Header File"),
+            Some(SupportedLanguage::Cpp)
+        );
+    }
+
+    #[test]
+    fn tsx_source_parses_with_the_tsx_grammar_only() {
+        // JSX in a `.tsx` file is an error under the TypeScript
+        // grammar and ordinary code under the TSX grammar, which is
+        // why the grammar is chosen by extension and not by language.
+        let source = b"export const App = () => <div>{1}</div>;\n";
+
+        let tsx =
+            with_parser_for_grammar(Grammar::Tsx, source.len(), |parser| {
+                Ok(parser.parse(source.as_slice(), None))
+            })
+            .expect("tsx parse")
+            .expect("a tree");
+        assert!(!tsx.root_node().has_error());
+
+        let ts = with_parser(
+            SupportedLanguage::TypeScript,
+            source.len(),
+            |parser| Ok(parser.parse(source.as_slice(), None)),
+        )
+        .expect("typescript parse")
+        .expect("a tree");
+        assert!(
+            ts.root_node().has_error(),
+            "the plain TypeScript grammar must reject JSX, or this              test cannot tell the two grammars apart"
         );
     }
 

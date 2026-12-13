@@ -227,6 +227,25 @@ CASES: Final[tuple[Case, ...]] = (
         "has to walk down to it, the same way the relative forms walk up.",
         resolves_to=f"{P}/sub/value.py",
     ),
+    # ---- stub files ---------------------------------------------------------
+    Case(
+        id="python/a_stub_file_imports_like_a_module",
+        source=f"{P}/api.pyi",
+        import_path="pkg.sub.value",
+        why="A `.pyi` stub is Python source with declarations only, and its "
+        "imports are couplings like any other. It went unscanned, so a "
+        "stub-only package was invisible in both directions.",
+        resolves_to=f"{P}/sub/value.py",
+    ),
+    Case(
+        id="python/an_import_of_a_stub_only_module_lands_on_the_stub",
+        source=f"{P}/stub_consumer.py",
+        import_path="pkg.api",
+        why="`pkg.api` exists only as `api.pyi`. The stub is the file the "
+        "import names when no `.py` stands beside it, so the edge lands "
+        "there rather than reading as a missing module.",
+        resolves_to=f"{P}/api.pyi",
+    ),
 )
 
 

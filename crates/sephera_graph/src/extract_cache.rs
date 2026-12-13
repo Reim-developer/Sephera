@@ -66,7 +66,12 @@ const FORMAT_VERSION: u8 = 1;
 ///   `mod inline2 { ... }` emits `self::inline2::deep`, and a `#[path]`
 ///   value there is prefixed the same way), instead of dropping the
 ///   enclosing modules.
-const EXTRACTOR_REVISION: u16 = 3;
+/// - 4: language identity comes from one table; `.jsx`, `.tsx`
+///   (parsed with the TSX grammar), `.cjs`, `.mts`, `.cts`, `.hxx`
+///   and `.pyi` files extract imports they previously never
+///   reached, so an entry cached under the old identity rules
+///   describes a different extraction.
+const EXTRACTOR_REVISION: u16 = 4;
 
 /// The most one namespace's store may hold. Past this, the oldest-created
 /// entries are evicted first.

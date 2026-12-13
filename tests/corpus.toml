@@ -300,9 +300,19 @@ language = "TypeScript"
 # Files is 527 rather than 524 because the playground's three template
 # assets (index.html, package.json, README.md) became nodes when the
 # `?raw` imports naming them started resolving.
+#
+# Files is 534 and internal edges 1904 because language identity
+# stopped drifting between tables: the five `.tsx` type tests under
+# packages-private/dts-test and the two `index.d.mts` shims were
+# counted by `loc` and absent from the graph. The seven files are
+# exactly the increase in files, and their fourteen import
+# statements -- `vue` and `./utils` from the type tests, the
+# `@vue/*` re-exports from the shims -- are exactly the increase in
+# internal edges, each landing on a file that exists. Unresolved
+# and cycles did not move: the recovery added couplings, not gaps.
 unresolved_local = 1
-files = 527
-internal_edges = 1890
+files = 534
+internal_edges = 1904
 self_references = 0
 cfg_gated_edges = 0
 cycles = 205
@@ -455,7 +465,10 @@ language = "Python"
 # measurement limitation surfaced by the fix, not a broken import: the name
 # resolves at runtime through `__getattr__`.
 unresolved_local = 1
-files = 274
+# Up from 274: the eight empty `__init__.pyi` stubs under
+# testing/example_scripts are Python files and are nodes now that
+# `.pyi` is scanned. They are empty, so no edge moved with them.
+files = 282
 # Up from 870: 651 module edges from test and doc files now resolve into
 # src/_pytest and src/pytest instead of filing as external dependencies.
 #

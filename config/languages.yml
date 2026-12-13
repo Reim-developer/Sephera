@@ -183,6 +183,7 @@ languages:
   - name: Python
     extension:
       - .py
+      - .pyi
     comment_styles: python_style
 
   - name: Java
@@ -194,6 +195,7 @@ languages:
     extension:
       - .js
       - .mjs
+      - .cjs
     comment_styles: c_style
 
   - name: Shell Script
@@ -239,6 +241,7 @@ languages:
     - .hpp
     - .hh
     - .h++
+    - .hxx
     comment_styles: c_style
 
   - name: C#
@@ -249,6 +252,8 @@ languages:
   - name: TypeScript
     extension:
     - .ts
+    - .mts
+    - .cts
     comment_styles: c_style
 
   - name: React JavaScript

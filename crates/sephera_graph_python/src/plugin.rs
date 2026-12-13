@@ -6,9 +6,17 @@
 //! both cases.
 
 use sephera_core::{
+    language_identity::{LanguageId, identity_for_path},
     path_utils as paths,
     plugins::{ImportPlugin, ResolveContext, ResolverPlugin},
 };
+
+/// Whether a known file is Python source, stub included, by the
+/// identity table rather than by a local extension list.
+fn is_python_file(file: &str) -> bool {
+    identity_for_path(std::path::Path::new(file))
+        .is_some_and(|identity| identity.language == LanguageId::Python)
+}
 /// Python import extraction and resolution.
 #[derive(Debug, Clone, Copy, Default)]
 pub struct PythonPlugin;
@@ -264,27 +272,29 @@ fn src_layout_package(context: ResolveContext<'_>, segment: &str) -> bool {
         .known_files
         .range(prefix.clone()..)
         .take_while(|file| file.starts_with(prefix.as_str()))
-        .any(|file| {
-            std::path::Path::new(file.as_str())
-                .extension()
-                .is_some_and(|ext| ext == "py")
-        })
+        .any(|file| is_python_file(file))
 }
 
-/// Try `path.py`, then `path/__init__.py`.
+/// Try `path.py`, then `path/__init__.py`, then the stub spellings.
+///
+/// The stub forms come last because a `.py` beside a `.pyi` is the
+/// file that runs; a stub with no source beside it is still the
+/// file an import names, and a stub-only package was invisible
+/// while `.pyi` went unscanned.
 fn first_existing(context: ResolveContext<'_>, path: &str) -> Option<String> {
     if path.is_empty() {
         return None;
     }
 
-    let module = format!("{path}.py");
-    if context.contains(&module) {
-        return Some(module);
-    }
-
-    let package = paths::join(path, &["__init__.py"]);
-    if context.contains(&package) {
-        return Some(package);
+    for candidate in [
+        format!("{path}.py"),
+        paths::join(path, &["__init__.py"]),
+        format!("{path}.pyi"),
+        paths::join(path, &["__init__.pyi"]),
+    ] {
+        if context.contains(&candidate) {
+            return Some(candidate);
+        }
     }
 
     // A directory named after the module, with its own package root. This is
@@ -295,12 +305,7 @@ fn first_existing(context: ResolveContext<'_>, path: &str) -> Option<String> {
     let directory = format!("{path}/");
     context
         .files()
-        .find(|known| {
-            known.starts_with(&directory)
-                && std::path::Path::new(known.as_str())
-                    .extension()
-                    .is_some_and(|ext| ext == "py")
-        })
+        .find(|known| known.starts_with(&directory) && is_python_file(known))
         .cloned()
 }
 
