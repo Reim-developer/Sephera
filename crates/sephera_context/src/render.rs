@@ -17,6 +17,8 @@
 
 use std::{fmt::Write as _, path::Path};
 
+use sephera_core::language_identity::identity_for_path;
+
 use crate::{
     ContextFile, ContextGroupKind, ContextGroupSummary, ContextMetadata,
     ContextReport,
@@ -334,26 +336,23 @@ fn write_fenced(output: &mut String, language: &str, content: &str) {
     writeln!(output, "````").expect("writing to a String must succeed");
 }
 
-/// Map a file extension to a Markdown fence language tag.
+/// Map a file to a Markdown fence language tag.
+///
+/// An analysed file's tag comes from its identity row. The handful
+/// of counted-but-not-analysed formats keep their tags here, where
+/// presentation is the only question they raise.
 ///
 /// Returns an empty string for extensions with no conventional tag, which makes
 /// `write_fenced` emit a bare fence.
 fn fence_language(relative_path: &str) -> &str {
+    if let Some(identity) = identity_for_path(Path::new(relative_path)) {
+        return identity.fence_tag();
+    }
     let extension = Path::new(relative_path)
         .extension()
         .and_then(|extension| extension.to_str())
         .map_or_else(String::new, str::to_ascii_lowercase);
     match extension.as_str() {
-        "rs" => "rust",
-        "py" => "python",
-        "ts" => "ts",
-        "tsx" => "tsx",
-        "js" => "js",
-        "jsx" => "jsx",
-        "go" => "go",
-        "java" => "java",
-        "c" => "c",
-        "cc" | "cpp" | "cxx" | "hpp" | "hh" | "hxx" => "cpp",
         "json" => "json",
         "md" => "markdown",
         "toml" => "toml",

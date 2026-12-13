@@ -1,8 +1,6 @@
 use anyhow::Result;
 
-use sephera_compression::{
-    CompressionMode, SupportedLanguage, compress_source,
-};
+use sephera_compression::{CompressionMode, compress_source_with_grammar};
 use sephera_core::line_slices::LineSlices;
 
 use super::{
@@ -120,11 +118,15 @@ fn try_compressed_excerpt(
     excerpt_bytes: &[u8],
     compression_mode: CompressionMode,
 ) -> Option<sephera_compression::CompressedOutput> {
-    let language_name = candidate.language?;
-    let ts_language = SupportedLanguage::from_language_name(language_name)?;
+    let identity = candidate.identity?;
 
-    let result =
-        compress_source(excerpt_bytes, ts_language, compression_mode).ok()?;
+    let result = compress_source_with_grammar(
+        excerpt_bytes,
+        identity.language,
+        identity.grammar,
+        compression_mode,
+    )
+    .ok()?;
 
     // Only use compressed output if it actually extracted something.
     if result.items_extracted > 0 {

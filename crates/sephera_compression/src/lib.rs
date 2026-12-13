@@ -37,7 +37,10 @@ pub mod parser;
 pub mod types;
 
 pub use extractor::extract_compressed;
-pub use parser::{SupportedLanguage, new_parser, with_parser};
+pub use parser::{
+    Grammar, SupportedLanguage, new_parser, new_parser_for_grammar,
+    with_parser, with_parser_for_grammar,
+};
 pub use types::{CompressedOutput, CompressionMode};
 
 /// Compresses a source file using Tree-sitter AST extraction.
@@ -82,9 +85,36 @@ pub fn compress_source(
         });
     }
 
+    compress_source_with_grammar(source, language, language.grammar(), mode)
+}
+
+/// As [`compress_source`], with the grammar named separately.
+///
+/// A caller holding a file takes the grammar from the file's
+/// identity row: a `.tsx` file is TypeScript for every purpose
+/// except the grammar, where it needs TSX.
+///
+/// # Errors
+///
+/// Returns an error if the Tree-sitter parser cannot be created or
+/// if parsing fails catastrophically (returns no tree).
+pub fn compress_source_with_grammar(
+    source: &[u8],
+    language: SupportedLanguage,
+    grammar: Grammar,
+    mode: CompressionMode,
+) -> anyhow::Result<CompressedOutput> {
+    if mode == CompressionMode::None {
+        return Ok(CompressedOutput {
+            content: String::from_utf8_lossy(source).into_owned(),
+            items_extracted: 0,
+            had_parse_errors: false,
+        });
+    }
+
     // Borrowed from this thread's cache: a context pack compresses every file it
     // selects, and each of those was building a parser to use once.
-    with_parser(language, source.len(), |parser| {
+    with_parser_for_grammar(grammar, source.len(), |parser| {
         let tree = parser.parse(source, None).ok_or_else(|| {
             anyhow::anyhow!("Tree-sitter returned no parse tree")
         })?;

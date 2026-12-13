@@ -21,37 +21,10 @@
 use sephera_compression::SupportedLanguage;
 
 use sephera_core::{
+    language_identity::SCRIPT_MODULE_SUFFIXES,
     path_utils as paths,
     plugins::{ImportPlugin, ResolveContext, ResolverPlugin},
 };
-
-/// Suffixes tried in order when a specifier names a file without an extension.
-///
-/// An empty suffix comes first so an explicit extension in the specifier wins
-/// over a guess. The order after it is TypeScript's own: a `.ts` source beats
-/// its `.d.ts` shadow, which beats the compiled `.js` beside both -- and a
-/// declaration file is a real target, because a `./utils` that only exists as
-/// `utils.d.ts` is an import of a file this project holds, not a gap.
-const EXTENSION_CANDIDATES: &[&str] = &[
-    "",
-    ".ts",
-    ".tsx",
-    ".d.ts",
-    ".mts",
-    ".cts",
-    ".js",
-    ".jsx",
-    ".mjs",
-    ".cjs",
-    ".vue",
-    "/index.ts",
-    "/index.tsx",
-    "/index.d.ts",
-    "/index.js",
-    "/index.jsx",
-    "/index.mjs",
-    "/index.cjs",
-];
 
 /// JavaScript or TypeScript import extraction and resolution.
 #[derive(Debug, Clone, Copy)]
@@ -114,7 +87,7 @@ fn resolve_path_base(
         return Some(entry);
     }
 
-    EXTENSION_CANDIDATES
+    SCRIPT_MODULE_SUFFIXES
         .iter()
         .map(|suffix| join_candidate(resolved, suffix))
         .find(|candidate| context.contains(candidate))

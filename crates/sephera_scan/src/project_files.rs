@@ -5,6 +5,7 @@ use anyhow::{Context, Result, bail};
 use rayon::prelude::*;
 
 use sephera_core::language_data::{LanguageMatch, language_for_path};
+use sephera_core::language_identity::{ExtensionIdentity, identity_for_path};
 use sephera_ignore::{
     Decision, IGNORE_FILE_NAMES, IgnoreMatcher, IgnoreRules,
     normalize_relative_path, read_directory_rules,
@@ -16,7 +17,15 @@ pub struct ProjectFile {
     pub relative_path: PathBuf,
     pub normalized_relative_path: String,
     pub size_bytes: u64,
+    /// The `loc` table's row for this file: its display name and
+    /// comment style, for the languages that are counted.
     pub language_match: Option<LanguageMatch>,
+    /// The identity table's row for this file, when its language is
+    /// analysed. Graph, symbols and context read identity from here
+    /// rather than re-deriving it from `language_match`'s name --
+    /// that re-derivation is how "React TypeScript" files were
+    /// counted by `loc` and absent from the graph.
+    pub identity: Option<&'static ExtensionIdentity>,
 }
 
 /// # Errors
@@ -330,6 +339,7 @@ impl Walker<'_> {
 
             visit.files.push(ProjectFile {
                 language_match: language_for_path(&path),
+                identity: identity_for_path(&path),
                 normalized_relative_path: normalized,
                 relative_path: relative_path.to_path_buf(),
                 absolute_path: path,

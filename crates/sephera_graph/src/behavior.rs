@@ -37,6 +37,7 @@ use std::collections::BTreeMap;
 use std::path::Path;
 
 use sephera_core::declarations::{DeclarationIndex, Signature};
+use sephera_core::language_identity::{LanguageId, identity_for_path};
 use sephera_scan::IgnoreMatcher;
 
 use crate::types::GraphReport;
@@ -140,28 +141,23 @@ pub struct BehaviorReport {
     pub changes: Vec<BehaviorChange>,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-enum Language {
-    Rust,
-    Python,
-}
-
-fn language_of(file: &str) -> Option<Language> {
-    let extension = std::path::Path::new(file).extension()?.to_str()?;
-    if extension.eq_ignore_ascii_case("rs") {
-        Some(Language::Rust)
-    } else if extension.eq_ignore_ascii_case("py") {
-        Some(Language::Python)
-    } else {
-        None
-    }
+/// The language this module reads a file as, if it reads it at all.
+///
+/// Identity comes from the one table; the narrowing to Rust and
+/// Python source is this module's scope, stated here rather than
+/// implied by a private copy of the language list. A `.pyi` stub
+/// is Python by identity and out of scope here: it declares
+/// signatures without bodies, and both detectors read bodies.
+fn language_of(file: &str) -> Option<LanguageId> {
+    let identity = identity_for_path(std::path::Path::new(file))?;
+    matches!(identity.extension, "rs" | "py").then_some(identity.language)
 }
 
 /// Whether a file is Rust, by extension: the swap filters that
 /// only apply to a compiled language need the same answer as the
 /// extractor.
 fn is_rust(file: &str) -> bool {
-    language_of(file) == Some(Language::Rust)
+    language_of(file) == Some(LanguageId::Rust)
 }
 
 /// Extract one file's calls, constants, and function bodies.
@@ -177,8 +173,10 @@ pub fn extract_facts(file: &str, text: &str) -> TreeFacts {
     };
     let mut parser = tree_sitter::Parser::new();
     let language_fn = match language {
-        Language::Rust => tree_sitter_rust::LANGUAGE,
-        Language::Python => tree_sitter_python::LANGUAGE,
+        LanguageId::Rust => tree_sitter_rust::LANGUAGE,
+        LanguageId::Python => tree_sitter_python::LANGUAGE,
+        // `language_of` admits no other language.
+        _ => return TreeFacts::default(),
     };
     if parser.set_language(&language_fn.into()).is_err() {
         return TreeFacts::default();
@@ -240,17 +238,17 @@ fn walk(
     node: tree_sitter::Node<'_>,
     source: &str,
     file: &str,
-    language: Language,
+    language: LanguageId,
     facts: &mut TreeFacts,
 ) {
     match (language, node.kind()) {
-        (Language::Rust, "call_expression") => {
+        (LanguageId::Rust, "call_expression") => {
             if let Some(call) = rust_call(node, source, file) {
                 facts.calls.push(call);
             }
         }
-        (Language::Rust, "function_item")
-        | (Language::Python, "function_definition") => {
+        (LanguageId::Rust, "function_item")
+        | (LanguageId::Python, "function_definition") => {
             if let (Some(name), Some(body)) = (
                 node.child_by_field_name("name"),
                 node.child_by_field_name("body"),
@@ -262,7 +260,7 @@ fn walk(
                 });
             }
         }
-        (Language::Rust, "const_item") => {
+        (LanguageId::Rust, "const_item") => {
             if let (Some(name), Some(value)) = (
                 node.child_by_field_name("name"),
                 node.child_by_field_name("value"),
@@ -278,12 +276,12 @@ fn walk(
                 });
             }
         }
-        (Language::Python, "call") => {
+        (LanguageId::Python, "call") => {
             if let Some(call) = python_call(node, source, file) {
                 facts.calls.push(call);
             }
         }
-        (Language::Python, "assignment") => {
+        (LanguageId::Python, "assignment") => {
             if is_top_level(node)
                 && let (Some(left), Some(right)) = (
                     node.child_by_field_name("left"),

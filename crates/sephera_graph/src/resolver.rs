@@ -13,7 +13,7 @@ use std::{
 use anyhow::{Context, Result, bail};
 use rayon::prelude::*;
 
-use sephera_compression::{SupportedLanguage, with_parser};
+use sephera_compression::{SupportedLanguage, with_parser_for_grammar};
 use sephera_core::plugins::walk_with_declarations;
 use sephera_core::progress::{NoProgress, Progress};
 use sephera_ignore::{IgnoreMatcher, path_is_ignored, read_directory_rules};
@@ -412,15 +412,16 @@ fn extract_one_file(
         return Ok(None);
     }
 
-    let Some((_, language)) = project_file.language_match else {
+    // Identity comes from the one table, by extension. Deriving it
+    // from the scanner's display name is how "React TypeScript"
+    // files were counted by `loc` and absent here: the name the
+    // scanner emitted matched nothing the parser accepted, and the
+    // `else` below read that as "unsupported language".
+    let Some(identity) = project_file.identity else {
         return Ok(None);
     };
-
-    let Some(ts_language) =
-        SupportedLanguage::from_language_name(language.name)
-    else {
-        return Ok(None);
-    };
+    let ts_language = identity.language;
+    let language_name = identity.display_name;
 
     let source =
         std::fs::read(&project_file.absolute_path).with_context(|| {
@@ -434,11 +435,11 @@ fn extract_one_file(
     // of (bytes, language): a hit skips the parse and the walk entirely.
     // Anything the cache cannot answer — missing entry, corrupt entry,
     // stale version — degrades to a miss, never an error.
-    if let Some(cached) = cache.load(language.name, &source) {
+    if let Some(cached) = cache.load(language_name, &source) {
         return Ok(Some(attach_cached(
             cached,
             project_file,
-            language.name,
+            language_name,
             ts_language,
         )));
     }
@@ -459,11 +460,11 @@ fn extract_one_file(
     if std::str::from_utf8(&source).is_err() {
         let cached =
             extract_cache::CachedExtraction::new(Vec::new(), None, None);
-        cache.store(language.name, &source, &cached);
+        cache.store(language_name, &source, &cached);
         return Ok(Some(attach_cached(
             cached,
             project_file,
-            language.name,
+            language_name,
             ts_language,
         )));
     }
@@ -479,10 +480,14 @@ fn extract_one_file(
     let Some(plugin) = plugins::builtin_import_plugin(ts_language) else {
         return Ok(None);
     };
-    let extracted = with_parser(ts_language, source.len(), |parser| {
-        walk_with_declarations(&source, parser, plugin)
-    })
-    .unwrap_or_default();
+    // The grammar is the identity row's, not the language's
+    // ordinary one: a `.tsx` file parsed by the TypeScript grammar
+    // is error nodes where its JSX stands.
+    let extracted =
+        with_parser_for_grammar(identity.grammar, source.len(), |parser| {
+            walk_with_declarations(&source, parser, plugin)
+        })
+        .unwrap_or_default();
 
     // Persist for the next run, then move the same pieces into the
     // returned file: a miss costs zero deep copies. The declaration map
@@ -492,12 +497,12 @@ fn extract_one_file(
         extracted.declared,
         extracted.boundary,
     );
-    cache.store(language.name, &source, &cached);
+    cache.store(language_name, &source, &cached);
 
     Ok(Some(attach_cached(
         cached,
         project_file,
-        language.name,
+        language_name,
         ts_language,
     )))
 }
@@ -1960,7 +1965,7 @@ fn generated_candidates(
             project,
         ) {
             let directory = path_utils::parent(&parent_file);
-            for suffix in module_suffixes(file_data.ts_language) {
+            for suffix in file_data.ts_language.module_suffixes() {
                 let candidate = if directory.is_empty() {
                     format!("{name}{suffix}")
                 } else {
@@ -1975,22 +1980,6 @@ fn generated_candidates(
     }
 
     candidates
-}
-
-/// The spellings one module name takes as a file, per language.
-///
-/// Only the languages whose module paths reach the split loop with a
-/// name that differs from the file it names. A path that already spells
-/// the whole file -- every JavaScript and C candidate -- needs no suffix,
-/// and inventing spellings for it would manufacture evidence.
-const fn module_suffixes(
-    language: SupportedLanguage,
-) -> &'static [&'static str] {
-    match language {
-        SupportedLanguage::Python => &["", ".py", "/__init__.py"],
-        SupportedLanguage::Rust => &["", ".rs", "/mod.rs"],
-        _ => &[""],
-    }
 }
 
 /// Split a dotted path into everything before the last separator and the last
