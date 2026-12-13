@@ -6,9 +6,17 @@
 //! both cases.
 
 use sephera_core::{
+    language_identity::{LanguageId, identity_for_path},
     path_utils as paths,
     plugins::{ImportPlugin, ResolveContext, ResolverPlugin},
 };
+
+/// Whether a known file is Python source, stub included, by the
+/// identity table rather than by a local extension list.
+fn is_python_file(file: &str) -> bool {
+    identity_for_path(std::path::Path::new(file))
+        .is_some_and(|identity| identity.language == LanguageId::Python)
+}
 /// Python import extraction and resolution.
 #[derive(Debug, Clone, Copy, Default)]
 pub struct PythonPlugin;
@@ -264,11 +272,7 @@ fn src_layout_package(context: ResolveContext<'_>, segment: &str) -> bool {
         .known_files
         .range(prefix.clone()..)
         .take_while(|file| file.starts_with(prefix.as_str()))
-        .any(|file| {
-            std::path::Path::new(file.as_str())
-                .extension()
-                .is_some_and(|ext| ext == "py" || ext == "pyi")
-        })
+        .any(|file| is_python_file(file))
 }
 
 /// Try `path.py`, then `path/__init__.py`, then the stub spellings.
@@ -301,12 +305,7 @@ fn first_existing(context: ResolveContext<'_>, path: &str) -> Option<String> {
     let directory = format!("{path}/");
     context
         .files()
-        .find(|known| {
-            known.starts_with(&directory)
-                && std::path::Path::new(known.as_str())
-                    .extension()
-                    .is_some_and(|ext| ext == "py" || ext == "pyi")
-        })
+        .find(|known| known.starts_with(&directory) && is_python_file(known))
         .cloned()
 }
 
