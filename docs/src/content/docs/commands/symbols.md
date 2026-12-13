@@ -46,7 +46,7 @@ expression over the source, and it is visible in three places:
 - a `mod` declaration, which names a file rather than declaring anything in it,
   is not counted
 
-Supported languages: Rust, Python, TypeScript, JavaScript, Go, Java, C, and C++.
+Supported languages: Rust, Python, TypeScript, JavaScript, Go, Java, C, and C++. React and module-system spellings (`.jsx`, `.tsx`, `.cjs`, `.mts`, `.cts`, `.hxx`, `.pyi`) are counted under the language they spell.
 
 ## Output formats
 

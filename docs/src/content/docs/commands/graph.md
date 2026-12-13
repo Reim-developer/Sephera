@@ -325,6 +325,11 @@ Sephera's graph engine currently extracts import statements from:
 - C
 - C++
 
+React and module-system spellings are included: `.jsx` and `.tsx`
+files are parsed with their JSX grammars, and `.cjs`, `.mts`,
+`.cts`, `.hxx` and `.pyi` files are analysed as the languages they
+spell.
+
 ## How It Works
 
 1. **Traversal:** Sephera walks the target directory, honoring ignore rules and collecting analyzable source files.
