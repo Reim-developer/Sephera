@@ -157,6 +157,33 @@ CASES: Final[tuple[Case, ...]] = (
         resolves_to=f"{TS}/src/helper.ts",
     ),
     Case(
+        id="typescript/a_tsx_file_imports_like_a_ts_file",
+        source=f"{TS}/src/app.tsx",
+        import_path="./helper",
+        why="A `.tsx` file is TypeScript with JSX, parsed by the TSX grammar. "
+        "It was counted by `loc` and absent from the graph -- the scanner's "
+        "name for it matched nothing the parser accepted -- so a React "
+        "project's blast radius was silently near-empty.",
+        resolves_to=f"{TS}/src/helper.ts",
+    ),
+    Case(
+        id="typescript/an_mts_file_imports_like_a_ts_file",
+        source=f"{TS}/src/esm.mts",
+        import_path="./helper",
+        why="`.mts` is the explicit ESM spelling of TypeScript. The resolver "
+        "probed for it as a target while the scanner never produced it as a "
+        "source.",
+        resolves_to=f"{TS}/src/helper.ts",
+    ),
+    Case(
+        id="typescript/a_cts_file_imports_like_a_ts_file",
+        source=f"{TS}/src/cjs.cts",
+        import_path="./helper",
+        why="`.cts` is the explicit CommonJS spelling, and the same gap as "
+        "`.mts`: probed as a target, never scanned as a source.",
+        resolves_to=f"{TS}/src/helper.ts",
+    ),
+    Case(
         id="typescript/export_star_names_the_module",
         source=f"{TS}/src/index.ts",
         import_path="./other",
@@ -184,6 +211,13 @@ FILE_CASES: Final[tuple[FileCase, ...]] = (
         path=f"{TS}/src/empty.ts",
         why="A zero-byte source still exists as a file, and the count has to be "
         "the same on both sides of this comparison.",
+    ),
+    FileCase(
+        id="typescript/a_tsx_file_is_a_node",
+        path=f"{TS}/src/app.tsx",
+        why="The node half of the TSX case above: `impact` on a `.tsx` file "
+        "used to fail with not-in-graph, because there was no node to ask "
+        "about.",
     ),
     FileCase(
         id="typescript/a_file_of_invalid_syntax_is_still_a_node",

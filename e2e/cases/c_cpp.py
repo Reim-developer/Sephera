@@ -114,6 +114,24 @@ CASES: Final[tuple[Case, ...]] = (
         local_gap=True,
     ),
     Case(
+        id="cpp/an_hxx_header_is_found_on_the_include_path",
+        source=f"{CPP}/src/main.cpp",
+        import_path="widget.hxx",
+        why="`.hxx` is the header spelling beside `.cxx`. The source half "
+        "was scanned and the header half was not, so a project using the "
+        "pair lost every header from the graph.",
+        resolves_to=f"{CPP}/include/widget.hxx",
+    ),
+    Case(
+        id="cpp/an_hxx_header_contributes_its_own_includes",
+        source=f"{CPP}/include/widget.hxx",
+        import_path="shape.hpp",
+        why="The other direction: the header's own include is an edge "
+        "counted against the header, which needs the header to be a node "
+        "that is read at all.",
+        resolves_to=f"{CPP}/include/shape.hpp",
+    ),
+    Case(
         id="cpp/a_header_include_is_counted_once_per_file",
         source=f"{CPP}/src/main.cpp",
         import_path="shape.hpp",

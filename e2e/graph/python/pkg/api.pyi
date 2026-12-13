@@ -1,0 +1,3 @@
+from pkg.sub.value import VALUE
+
+def api() -> int: ...
